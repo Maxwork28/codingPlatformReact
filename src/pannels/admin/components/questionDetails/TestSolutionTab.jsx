@@ -106,6 +106,7 @@ export default function TestSolutionTab({ question, classId, onLimitsSaved }) {
 
       <TestSolutionLimitControls
         question={question}
+        language={language}
         testResults={results}
         optionsRef={limitOptionsRef}
         getBenchmarkPayload={() => ({ questionId: question._id, answer: code, classId: classId || null, language })}

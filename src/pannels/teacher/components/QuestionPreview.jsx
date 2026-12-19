@@ -12,6 +12,7 @@ import {
 } from '../../../common/utils/solutionCodes';
 import { notify } from '../../../common/ui/Toast';
 import { CODING_TYPES } from '../../../common/domain/questions';
+import { withSavedLimits } from '../../../common/utils/judgeLimits';
 
 const DEFAULT_BACK = '/teacher/questions';
 const RUNNABLE_TYPES = CODING_TYPES;
@@ -374,6 +375,7 @@ const QuestionPreview = () => {
               </div>
               <TestSolutionLimitControls
                 question={previewQuestion}
+                language={solutionLanguage}
                 testResults={testResults}
                 optionsRef={limitOptionsRef}
                 getBenchmarkPayload={() => ({
@@ -382,8 +384,8 @@ const QuestionPreview = () => {
                   classId: classId || resolveClassId(previewQuestion) || null,
                   language: solutionLanguage,
                 })}
-                onSaved={(timeLimit, memoryLimit) => {
-                  setQuestion((prev) => (prev ? { ...prev, timeLimit, memoryLimit } : prev));
+                onSaved={(timeLimit, memoryLimit, language) => {
+                  setQuestion((prev) => (prev ? withSavedLimits(prev, timeLimit, memoryLimit, language) : prev));
                 }}
               />
               <div className="flex items-center gap-3">

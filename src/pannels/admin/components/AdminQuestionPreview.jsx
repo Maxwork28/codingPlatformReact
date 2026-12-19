@@ -15,6 +15,7 @@ import TestSolutionTab from './questionDetails/TestSolutionTab';
 import UsageTab from './questionDetails/UsageTab';
 import ActivityTab from './questionDetails/ActivityTab';
 import StudentPreview from './questionDetails/StudentPreview';
+import { withSavedLimits } from '../../../common/utils/judgeLimits';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
 
@@ -252,8 +253,8 @@ const AdminQuestionPreview = () => {
                 key={question._id}
                 question={question}
                 classId={testClassId}
-                onLimitsSaved={(timeLimit, memoryLimit) =>
-                  setData((prev) => ({ ...prev, question: { ...prev.question, timeLimit, memoryLimit } }))
+                onLimitsSaved={(timeLimit, memoryLimit, language) =>
+                  setData((prev) => ({ ...prev, question: withSavedLimits(prev.question, timeLimit, memoryLimit, language) }))
                 }
               />
             )}

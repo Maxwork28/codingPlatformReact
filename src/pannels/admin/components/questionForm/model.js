@@ -40,6 +40,21 @@ const plainTitle = (html) => {
 const byLanguage = (list) =>
   Object.fromEntries((Array.isArray(list) ? list : []).filter((x) => x?.language).map((x) => [x.language, x.code || '']));
 
+/**
+ * The form's per-language limit boxes as the API list: one entry per selected language that has
+ * a time and/or memory value (empty boxes use the question limits).
+ */
+export function languageLimitsList(f) {
+  return (f.languages || [])
+    .map((language) => {
+      const row = f.languageLimits?.[language] || {};
+      const time = String(row.timeLimit ?? '').trim();
+      const memory = String(row.memoryLimit ?? '').trim();
+      return { language, ...(time ? { timeLimit: Number(time) } : {}), ...(memory ? { memoryLimit: Number(memory) } : {}) };
+    })
+    .filter((row) => row.timeLimit != null || row.memoryLimit != null);
+}
+
 /** Turns an API question (or null for a new one) into editable form state. */
 export function formFromQuestion(q) {
   const languages = Array.isArray(q?.languages) && q.languages.length ? q.languages : ['javascript'];
@@ -84,6 +99,11 @@ export function formFromQuestion(q) {
       : [blankTest()],
     timeLimit: String(q?.timeLimit || 2),
     memoryLimit: String(q?.memoryLimit || 256),
+    languageLimits: Object.fromEntries(
+      (Array.isArray(q?.languageLimits) ? q.languageLimits : [])
+        .filter((r) => r?.language)
+        .map((r) => [r.language, { timeLimit: r.timeLimit != null ? String(r.timeLimit) : '', memoryLimit: r.memoryLimit != null ? String(r.memoryLimit) : '' }]),
+    ),
     checkerType: q?.checker?.type || 'exact',
     checkerTolerance: String(q?.checker?.tolerance ?? '0.000001'),
     checkerLanguage: q?.checker?.language || 'python',
@@ -165,6 +185,7 @@ export function buildPayload(f) {
     }));
     data.timeLimit = Number(f.timeLimit);
     data.memoryLimit = Number(f.memoryLimit);
+    data.languageLimits = languageLimitsList(f);
     data.checker =
       f.checkerType === 'float'
         ? { type: 'float', tolerance: Number(f.checkerTolerance) }
@@ -229,6 +250,10 @@ export function validate(f) {
     if (!f.languages.length) add('languages', 'Pick at least one language');
     if (!(Number(f.timeLimit) > 0)) add('languages', 'Time limit must be above 0');
     if (!(Number(f.memoryLimit) > 0)) add('languages', 'Memory limit must be above 0');
+    for (const row of languageLimitsList(f)) {
+      if (row.timeLimit != null && !(row.timeLimit >= 0.1 && row.timeLimit <= 10)) add('languages', `${row.language} time limit must be 0.1–10 seconds`);
+      if (row.memoryLimit != null && !(row.memoryLimit >= 16 && row.memoryLimit <= 1024)) add('languages', `${row.language} memory limit must be 16–1024 MB`);
+    }
     if (!f.testCases.length) add('tests', 'Add at least one test case');
     if (f.checkerType === 'float' && !(Number(f.checkerTolerance) > 0 && Number(f.checkerTolerance) < 1)) {
       add('tests', 'Tolerance must be a small positive number, e.g. 0.000001');

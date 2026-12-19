@@ -18,6 +18,7 @@ import {
   getCodeTemplateForLanguage,
   stripHtml,
 } from './helpers';
+import { limitsForLanguage } from '../../../../common/utils/judgeLimits';
 
 function OptionList({ options, revealIndexes }) {
   return (
@@ -148,7 +149,7 @@ export default function ClassroomWorkspace({
             ) : null}
             {isRunnable && (
               <p className="hidden sm:block text-[11px] text-muted">
-                Time {selectedQuestion.timeLimit ?? 2}s · Memory {selectedQuestion.memoryLimit ?? 256}MB
+                Time {limitsForLanguage(selectedQuestion, selectedLanguage).timeLimit}s · Memory {limitsForLanguage(selectedQuestion, selectedLanguage).memoryLimit}MB
               </p>
             )}
           </div>

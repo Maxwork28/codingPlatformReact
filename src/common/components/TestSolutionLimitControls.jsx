@@ -12,9 +12,13 @@ import {
   MEMORY_MIN,
   TIME_MAX,
   TIME_MIN,
+  limitsForLanguage,
   limitsFromAverageMetrics,
   suggestLimitsFromTestResults,
 } from '../utils/judgeLimits';
+
+const LANGUAGE_NAMES = { javascript: 'JavaScript', python: 'Python', java: 'Java', cpp: 'C++', c: 'C', go: 'Go', php: 'PHP', ruby: 'Ruby' };
+const languageName = (lang) => LANGUAGE_NAMES[lang] || lang;
 
 const parseLooseNumber = (value) => {
   const match = String(value ?? '').trim().replace(/,/g, '').match(/-?\d+(\.\d+)?/);
@@ -39,14 +43,20 @@ const interpretMemoryMb = (value) => {
 
 const TestSolutionLimitControls = ({
   question,
+  language,
   testResults,
   optionsRef,
   onLimitsChange,
   onSaved,
   getBenchmarkPayload,
 }) => {
-  const savedTime = interpretTimeSeconds(question?.timeLimit || 2);
-  const savedMemory = interpretMemoryMb(question?.memoryLimit || 256);
+  // The limits this language is judged with now (its own, else the question's).
+  const effective = limitsForLanguage(question, language);
+  const savedTime = interpretTimeSeconds(effective.timeLimit);
+  const savedMemory = interpretMemoryMb(effective.memoryLimit);
+  // "This language only" stores the limits for the tested language; "All languages" sets the question limits.
+  const [scope, setScope] = useState(language ? 'language' : 'all');
+  const saveLanguage = language && scope === 'language' ? language : null;
   const [setLimits, setSetLimits] = useState(false);
   const [timeLimit, setTimeLimit] = useState(savedTime);
   const [memoryLimit, setMemoryLimit] = useState(savedMemory);
@@ -54,17 +64,30 @@ const TestSolutionLimitControls = ({
   const [measuring, setMeasuring] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [average, setAverage] = useState(null);
-  const [shownQuestionId, setShownQuestionId] = useState(question?._id);
+  const shownKey = `${question?._id || ''}:${language || ''}`;
+  const [shownQuestionId, setShownQuestionId] = useState(shownKey);
   const suggested = suggestLimitsFromTestResults(testResults);
 
-  // Reset the fields only when a different question is shown (not when the saved limits change
-  // after "Save limits on question"), using React's "adjust state while rendering" pattern.
-  if (question?._id !== shownQuestionId) {
-    setShownQuestionId(question?._id);
+  // Reset the fields only when a different question or language is shown (not when the saved limits
+  // change after "Save limits on question"), using React's "adjust state while rendering" pattern.
+  if (shownKey !== shownQuestionId) {
+    setShownQuestionId(shownKey);
+    setScope(language ? 'language' : 'all');
     setTimeLimit(savedTime);
     setMemoryLimit(savedMemory);
     setSaveMessage('');
     setAverage(null);
+  }
+  // While the fields are closed (not being edited), follow the saved limits, e.g. after the
+  // question form saved new per-language limits.
+  const savedKey = `${savedTime}/${savedMemory}`;
+  const [shownSaved, setShownSaved] = useState(savedKey);
+  if (savedKey !== shownSaved) {
+    setShownSaved(savedKey);
+    if (!setLimits && !average) {
+      setTimeLimit(savedTime);
+      setMemoryLimit(savedMemory);
+    }
   }
 
   useEffect(() => {
@@ -149,19 +172,39 @@ const TestSolutionLimitControls = ({
     setTimeLimit(nextTime);
     setMemoryLimit(nextMemory);
 
+    const target = saveLanguage ? `for ${languageName(saveLanguage)}` : 'for all languages';
     if (!question?._id) {
-      onSaved?.(nextTime, nextMemory);
-      setSaveMessage('Limits will be stored when you save the question.');
+      onSaved?.(nextTime, nextMemory, saveLanguage);
+      setSaveMessage(`Limits ${target} will be stored when you save the question.`);
       return;
     }
     setSaving(true);
     setSaveMessage('');
     try {
-      await updateQuestionLimits(question._id, nextTime, nextMemory);
-      onSaved?.(nextTime, nextMemory);
-      setSaveMessage(`Saved ${nextTime}s / ${nextMemory} MB on this question.`);
+      await updateQuestionLimits(question._id, nextTime, nextMemory, saveLanguage);
+      onSaved?.(nextTime, nextMemory, saveLanguage);
+      setSaveMessage(`Saved ${nextTime}s / ${nextMemory} MB ${target}.`);
     } catch (err) {
       setSaveMessage(err?.response?.data?.error || err?.message || 'Failed to save limits');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Remove the tested language's own limits so it uses the question limits again.
+  const handleUseQuestionLimits = async () => {
+    if (!language) return;
+    setSaving(true);
+    setSaveMessage('');
+    try {
+      if (question?._id) await updateQuestionLimits(question._id, null, null, language, { clear: true });
+      onSaved?.(null, null, language);
+      const fallback = limitsForLanguage({ ...question, languageLimits: [] }, language);
+      setTimeLimit(fallback.timeLimit);
+      setMemoryLimit(fallback.memoryLimit);
+      setSaveMessage(`${languageName(language)} now uses the question limits (${fallback.timeLimit}s / ${fallback.memoryLimit} MB).`);
+    } catch (err) {
+      setSaveMessage(err?.response?.data?.error || err?.message || 'Failed to update limits');
     } finally {
       setSaving(false);
     }
@@ -183,7 +226,8 @@ const TestSolutionLimitControls = ({
           <span>
             <span className="font-semibold">Set time and memory limits</span>
             <span className="block text-xs text-muted mt-0.5">
-              Leave unchecked to keep the current question limits ({savedTime}s / {savedMemory} MB).
+              Leave unchecked to keep the current limits{language ? ` for ${languageName(language)}` : ''} ({savedTime}s / {savedMemory} MB
+              {language ? (effective.custom ? ', its own limits' : ', the question limits') : ''}).
             </span>
           </span>
         </label>
@@ -282,6 +326,20 @@ const TestSolutionLimitControls = ({
               Use last test: {suggested.timeLimit}s / {suggested.memoryLimit} MB
             </button>
           )}
+          {language && (
+            <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-body">
+              <legend className="sr-only">Save these limits for</legend>
+              <span className="font-semibold">Save for:</span>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name={`limit-scope-${shownKey}`} checked={scope === 'language'} onChange={() => setScope('language')} />
+                {languageName(language)} only
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name={`limit-scope-${shownKey}`} checked={scope === 'all'} onChange={() => setScope('all')} />
+                All languages (question limits)
+              </label>
+            </fieldset>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -289,8 +347,18 @@ const TestSolutionLimitControls = ({
               disabled={saving || measuring}
               className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Save limits on question'}
+              {saving ? 'Saving...' : saveLanguage ? `Save limits for ${languageName(saveLanguage)}` : 'Save limits on question'}
             </button>
+            {language && effective.custom && (
+              <button
+                type="button"
+                onClick={handleUseQuestionLimits}
+                disabled={saving || measuring}
+                className="text-xs font-semibold text-accent-ink hover:underline disabled:opacity-50"
+              >
+                Use question limits for {languageName(language)}
+              </button>
+            )}
             {saveMessage && <span className="text-xs text-muted">{saveMessage}</span>}
           </div>
         </div>

@@ -178,7 +178,14 @@ export default function AdminQuestionForm({
     notify('Question imported. Review each section, then save.', 'success');
   };
 
-  const onLimitsSaved = (timeLimit, memoryLimit) => {
+  const onLimitsSaved = (timeLimit, memoryLimit, language) => {
+    if (language) {
+      // One language's own limits (empty boxes = it uses the question limits again).
+      const row = timeLimit == null ? { timeLimit: '', memoryLimit: '' } : { timeLimit: String(timeLimit), memoryLimit: String(memoryLimit) };
+      set('languageLimits', (prev) => ({ ...(prev || {}), [language]: row }));
+      setSaved((prev) => ({ ...prev, languageLimits: { ...(prev.languageLimits || {}), [language]: row } }));
+      return;
+    }
     set('timeLimit', String(timeLimit));
     set('memoryLimit', String(memoryLimit));
     setSaved((prev) => ({ ...prev, timeLimit: String(timeLimit), memoryLimit: String(memoryLimit) }));

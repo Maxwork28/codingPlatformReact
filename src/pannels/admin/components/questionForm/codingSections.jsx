@@ -10,7 +10,7 @@ import { errorText } from '../classDetails/helpers';
 import { langLabel } from '../questionDetails/helpers';
 import RichTextEditor from './RichTextEditor';
 import { Field, FormSection, LanguageCodeEditor } from './fields';
-import { CHECKER_TYPES, DEFAULT_CHECKER_CODE, LANGUAGES, defaultDriverCode } from './model';
+import { CHECKER_TYPES, DEFAULT_CHECKER_CODE, LANGUAGES, defaultDriverCode, languageLimitsList } from './model';
 
 export function IoSection({ form, set, editorKey, ...section }) {
   return (
@@ -182,7 +182,68 @@ export function LanguagesSection({ form, set, ...section }) {
           <input id="q-memory" type="number" min="16" max="1024" step="1" value={form.memoryLimit} onChange={(e) => set('memoryLimit', e.target.value)} className={`${inputClass} h-9`} />
         </Field>
       </div>
+      {form.languages.length > 0 && <LanguageLimitsTable form={form} set={set} />}
     </FormSection>
+  );
+}
+
+/** Optional time / memory per language; an empty box uses the question limits above. */
+function LanguageLimitsTable({ form, set }) {
+  const setLimit = (lang, key, value) =>
+    set('languageLimits', (prev) => ({ ...(prev || {}), [lang]: { ...(prev?.[lang] || {}), [key]: value } }));
+  return (
+    <Field
+      label="Limits per language (optional)"
+      hint="Leave a box empty to use the limits above. Java, Python and JavaScript start slower than C / C++, so give them more time when the limit is tight."
+    >
+      <div className="max-w-md rounded-lg border border-line overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="bg-inset">
+            <tr className="text-left text-xs text-muted">
+              <th scope="col" className="px-3 py-2 font-semibold">Language</th>
+              <th scope="col" className="px-3 py-2 font-semibold">Time (seconds)</th>
+              <th scope="col" className="px-3 py-2 font-semibold">Memory (MB)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {form.languages.map((lang) => {
+              const row = form.languageLimits?.[lang] || {};
+              return (
+                <tr key={lang} className="border-t border-line">
+                  <td className="px-3 py-1.5 font-medium text-fg whitespace-nowrap">{langLabel(lang)}</td>
+                  <td className="px-3 py-1.5">
+                    <input
+                      aria-label={`${langLabel(lang)} time limit in seconds`}
+                      type="number"
+                      min="0.1"
+                      max="10"
+                      step="0.1"
+                      placeholder={form.timeLimit || '2'}
+                      value={row.timeLimit ?? ''}
+                      onChange={(e) => setLimit(lang, 'timeLimit', e.target.value)}
+                      className={`${inputClass} h-8`}
+                    />
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <input
+                      aria-label={`${langLabel(lang)} memory limit in MB`}
+                      type="number"
+                      min="16"
+                      max="1024"
+                      step="1"
+                      placeholder={form.memoryLimit || '256'}
+                      value={row.memoryLimit ?? ''}
+                      onChange={(e) => setLimit(lang, 'memoryLimit', e.target.value)}
+                      className={`${inputClass} h-8`}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Field>
   );
 }
 
@@ -290,7 +351,15 @@ export function SolutionSection({ form, set, questionId, dirty, onLimitsSaved, .
       />
       {questionId && (
         <TestSolutionLimitControls
-          question={{ _id: questionId, type: form.type, timeLimit: Number(form.timeLimit), memoryLimit: Number(form.memoryLimit) }}
+          question={{
+            _id: questionId,
+            type: form.type,
+            timeLimit: Number(form.timeLimit),
+            memoryLimit: Number(form.memoryLimit),
+            languages: form.languages,
+            languageLimits: languageLimitsList(form),
+          }}
+          language={language}
           testResults={results}
           optionsRef={limitOptionsRef}
           getBenchmarkPayload={() => ({ questionId, answer: code, classId: null, language })}

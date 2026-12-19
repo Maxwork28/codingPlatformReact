@@ -4,6 +4,7 @@ import { Card } from '../../../../common/ui/primitives';
 import { type } from '../../../../common/ui/format';
 import { QUESTION_TYPES, formatDate, plural, timeAgo } from '../classDetails/helpers';
 import { copyText, isRunnable, langLabel } from './helpers';
+import { limitsForLanguage } from '../../../../common/utils/judgeLimits';
 
 function Row({ label, children }) {
   return (
@@ -76,6 +77,14 @@ export default function DetailsPanel({ question: q, classes, exams, stats, templ
               <Row label="Languages">{q.languages?.length ? q.languages.map(langLabel).join(', ') : '—'}</Row>
               <Row label="Limits">
                 {q.timeLimit ?? 2}s · {q.memoryLimit ?? 256} MB
+                {(q.languageLimits || []).filter((r) => r?.language && (r.timeLimit || r.memoryLimit)).map((r) => {
+                  const own = limitsForLanguage(q, r.language);
+                  return (
+                    <span key={r.language} className="block text-muted">
+                      {langLabel(r.language)}: {own.timeLimit}s · {own.memoryLimit} MB
+                    </span>
+                  );
+                })}
               </Row>
               <Row label="Test cases">
                 {tests.length}

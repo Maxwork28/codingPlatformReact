@@ -920,8 +920,17 @@ export const editQuestion = async (questionId, questionData) => {
   }
 };
 
-export const updateQuestionLimits = async (questionId, timeLimit, memoryLimit) => {
-  const response = await api.put(`/questions/${questionId}/limits`, { timeLimit, memoryLimit });
+/**
+ * Save judge limits. With `language`, they apply to that language only; `{ clear: true }` removes
+ * that language's own limits so it uses the question limits again.
+ */
+export const updateQuestionLimits = async (questionId, timeLimit, memoryLimit, language = null, { clear = false } = {}) => {
+  const response = await api.put(`/questions/${questionId}/limits`, {
+    timeLimit,
+    memoryLimit,
+    ...(language ? { language } : {}),
+    ...(language && clear ? { clear: true } : {}),
+  });
   return response;
 };
 

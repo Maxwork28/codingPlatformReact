@@ -49,3 +49,28 @@ export const suggestLimitsFromTestResults = (testResults) => {
     maxMemoryKb,
   };
 };
+
+const positiveNumber = (value) => (Number(value) > 0 ? Number(value) : null);
+
+/**
+ * The limits the judge uses for `language`: the language's own limits (question.languageLimits),
+ * else the question's. Mirrors `limitsFor` in codingPlatformNode/utils/questionLimits.js.
+ */
+export const limitsForLanguage = (question, language) => {
+  const row = (Array.isArray(question?.languageLimits) ? question.languageLimits : []).find((r) => r?.language === language);
+  return {
+    timeLimit: positiveNumber(row?.timeLimit) ?? positiveNumber(question?.timeLimit) ?? 2,
+    memoryLimit: positiveNumber(row?.memoryLimit) ?? positiveNumber(question?.memoryLimit) ?? 256,
+    custom: Boolean(row && (positiveNumber(row.timeLimit) || positiveNumber(row.memoryLimit))),
+  };
+};
+
+/**
+ * The question after "Save limits": the question default when `language` is empty, else that
+ * language's own limits (removed again when timeLimit is null).
+ */
+export const withSavedLimits = (question, timeLimit, memoryLimit, language) => {
+  if (!language) return { ...question, timeLimit, memoryLimit };
+  const rest = (question?.languageLimits || []).filter((r) => r?.language !== language);
+  return { ...question, languageLimits: timeLimit == null ? rest : [...rest, { language, timeLimit, memoryLimit }] };
+};
